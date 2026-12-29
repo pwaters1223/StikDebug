@@ -24,15 +24,29 @@ final class StikDebugLocationHolder: RemoteLocationHolder {
     @MainActor
     private final class Turn {
         var isRunning = false
+        var startedAt = Date.distantPast
+    }
+
+    /// Reported when a try gets no answer at all, so an old success isn't shown as if it still held.
+    static let noAnswer: Int32 = 98
+    private let patience: TimeInterval
+
+    init(patience: TimeInterval = 15) {
+        self.patience = patience
     }
 
     private var watchers: Set<AnyCancellable> = []
 
     func hold(latitude: Double, longitude: Double, onTry: @escaping @MainActor (Int32) -> Void) {
         let turn = Turn()
+        let patience = patience
         let attempt = {
-            guard !turn.isRunning else { return }
+            guard !turn.isRunning else {
+                if Date().timeIntervalSince(turn.startedAt) > patience { onTry(Self.noAnswer) }
+                return
+            }
             turn.isRunning = true
+            turn.startedAt = Date()
             LocationSimulationCommandQueue.shared.async {
                 let code = simulate_location(DeviceConnectionContext.targetIPAddress, latitude, longitude,
                                              PairingFileStore.prepareURL().path)
@@ -84,5 +98,42 @@ final class StikDebugLocationHolder: RemoteLocationHolder {
                 }
             }
             .store(in: &watchers)
+    }
+}
+
+/// Answers one question for Shortcuts: should a location be held that the iPhone doesn't accept right now?
+@MainActor
+enum LocationLinkCheck {
+    private final class OneAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: CheckedContinuation<Bool, Never>?
+
+        init(_ waiting: CheckedContinuation<Bool, Never>) {
+            self.waiting = waiting
+        }
+
+        func give(_ answer: Bool) {
+            lock.lock()
+            let waiting = waiting
+            self.waiting = nil
+            lock.unlock()
+            waiting?.resume(returning: answer)
+        }
+    }
+
+    static func needsReconnecting(_ control: RemoteControl, timeout: TimeInterval = 8) async -> Bool {
+        // The Shortcut may have just started StikDebug in the background. This picks up the last location.
+        control.resume()
+        let session = LocationSimulationSession.shared
+        guard session.isActive, let spot = session.coordinate else { return false }
+        return await withCheckedContinuation { waiting in
+            let answer = OneAnswer(waiting)
+            LocationSimulationCommandQueue.shared.async {
+                let code = simulate_location(DeviceConnectionContext.targetIPAddress, spot.latitude, spot.longitude,
+                                             PairingFileStore.prepareURL().path)
+                answer.give(code != 0)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { answer.give(true) }
+        }
     }
 }
