@@ -43,6 +43,13 @@ struct RemoteControlView: View {
                     }
                 }
 
+                if case .trying(_, .some) = control.holding {
+                    Section {
+                    } footer: {
+                        Text("Check that the VPN is on. On cellular, turn cellular data off for 20 seconds, then on again. iOS lets StikDebug connect only while it's off.")
+                    }
+                }
+
                 Section {
                 } footer: {
                     Text("The iPhone keeps the location by itself, even when the computer is off. Leave StikDebug open in the background and the VPN on. If you close StikDebug or restart the iPhone, the real location comes back until you open StikDebug again.")
