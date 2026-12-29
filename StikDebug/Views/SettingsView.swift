@@ -70,6 +70,14 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink {
+                        RemoteControlView()
+                    } label: {
+                        Label("Remote Control", systemImage: "laptopcomputer.and.iphone")
+                    }
+                }
+
                 Section("Pairing File") {
                     NavigationLink {
                         OnDevicePairingView(service: onDevicePairing)
