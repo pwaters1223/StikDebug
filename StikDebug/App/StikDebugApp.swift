@@ -20,6 +20,7 @@ struct StikDebugApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView()
+                .task { RemoteControl.shared.resume() }
                 .onChange(of: scenePhase) { _, newPhase in
                     handleScenePhaseChange(newPhase)
                 }
@@ -32,6 +33,7 @@ struct StikDebugApp: App {
             shouldAttemptTunnelReconnect = true
         case .active:
             KeepAliveLiveActivity.endVPNHandoff()
+            RemoteControl.shared.resume()
             if KeepAliveMethod.current == .liveActivities, !KeepAliveLiveActivity.isAvailable {
                 KeepAliveMethod.select(.silentAudio)
             }
